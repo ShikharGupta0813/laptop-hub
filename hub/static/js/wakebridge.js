@@ -6,6 +6,9 @@
 // 15 minutes, and whenever the list is edited) and gives the enabled assistants' names to the native service.
 // Offline, the phone keeps the last list it got (Jarvis and Friday if it never got one).
 // Audio is processed on the phone and never leaves it; only the words after the wake phrase reach the hub.
+// (4) Sets itself up: on the first open it downloads the voice model and switches background listening on (Android asks
+// once for the microphone, notifications and battery), and on every open it restarts listening that was on before
+// (after a reboot or when Android stopped it). Turning it off by hand, here or with Stop, is respected.
 
 const native = () => { try { return window.Capacitor?.Plugins?.HubWake || null; } catch (_) { return null; } };
 
@@ -13,6 +16,15 @@ import { api } from "./api.js";
 import { setNativeWakeRunning } from "./wake.js";
 
 const REFRESH_MS = 15 * 60 * 1000;
+const AUTO_DONE = "redline.wake.autoSetupDone";     // set once the first automatic switch-on was tried
+const AUTO_FAIL = "redline.wake.autoSetupFailedAt"; // a refused permission: wait a day before asking again
+const BATTERY_ASKED = "redline.wake.batteryAskedAt";
+const DAY_MS = 24 * 60 * 60 * 1000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* private mode: just ask again next time */ } },
+};
 const MB = (n) => Math.round((Number(n) || 0) / 1048576);
 
 export function mountWakeBridge(ctx) {
@@ -86,9 +98,61 @@ export function mountWakeBridge(ctx) {
   });
 
   const nativeState = () => { hw.status().then((s) => setNativeWakeRunning(!!(s && s.enabled && s.running))).catch(() => {}); };
-  setTimeout(() => { fromHash(); consume(); syncAssistants(true); nativeState(); }, 500);   // after the first screen is up
+
+  // ---- automatic setup: everything on without visiting Settings ------------------------------------------------
+  // First open: download the model, then switch listening on. Later opens: restart it if it was on but is not running.
+  // If the owner switched it off (Settings switch or Stop on the notification), it stays off: enabled is false and the
+  // first setup already happened.
+  let autoBusy = false;
+  async function autoSetup() {
+    if (autoBusy) return;
+    autoBusy = true;
+    try {
+      let s = await hw.status();
+      if (!s) return;
+      const firstTime = !store.get(AUTO_DONE);
+      if (!firstTime && !s.enabled) return;                          // the owner turned it off: leave it off
+      if (Date.now() - Number(store.get(AUTO_FAIL) || 0) < DAY_MS) return;
+      let st = s.model?.state || "absent";
+      if (st === "absent" || st === "failed") { await hw.downloadModel(); s = await hw.status(); st = s.model?.state || st; }
+      const until = Date.now() + 10 * 60 * 1000;                      // wait for the download while the app is on screen
+      while (!s.model?.ready && Date.now() < until && document.visibilityState === "visible") {
+        if (st === "failed") return;                                  // the Settings card shows the error and a retry button
+        await sleep(3000);
+        s = await hw.status();
+        st = s.model?.state || st;
+      }
+      if (!s.model?.ready) return;                                    // try again next time the app opens
+      if (!(s.enabled && s.running)) {
+        try {
+          await hw.enable();                                          // first time: Android asks for microphone and notifications
+          store.set(AUTO_DONE, "1");
+          ctx.toast?.("Background listening is on: say \"Hey Jarvis\" or \"Hey Friday\" any time");
+        } catch (error) {
+          store.set(AUTO_FAIL, String(Date.now()));
+          ctx.toast?.(error?.message || "Could not switch background listening on", { kind: "bad" });
+          return;
+        }
+        s = await hw.status();
+      }
+      store.set(AUTO_DONE, "1");
+      if (s.running && s.batteryExempt === false && typeof hw.askBatteryExemption === "function"
+          && Date.now() - Number(store.get(BATTERY_ASKED) || 0) > 7 * DAY_MS) {
+        store.set(BATTERY_ASKED, String(Date.now()));                 // Android's own one-tap question; asked at most once a week
+        try { await hw.askBatteryExemption(); } catch (_) { /* older app build or no such screen */ }
+      }
+    } catch (_) {
+      /* plugin busy or an older app build: the Settings card still works by hand */
+    } finally {
+      autoBusy = false;
+      nativeState();
+      if (parts) refresh();
+    }
+  }
+
+  setTimeout(() => { fromHash(); consume(); syncAssistants(true); nativeState(); autoSetup(); }, 500);   // after the first screen is up
   window.addEventListener("hashchange", fromHash);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { consume(); syncAssistants(false); nativeState(); } });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { consume(); syncAssistants(false); nativeState(); autoSetup(); } });
   window.addEventListener("focus", consume);
   window.addEventListener("pageshow", consume);
   setInterval(() => { if (document.visibilityState === "visible") syncAssistants(false); }, REFRESH_MS);

@@ -2,8 +2,12 @@ package dev.shikhar.laptophub.wake;
 
 import android.Manifest;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
 
 import androidx.core.content.ContextCompat;
 
@@ -23,7 +27,7 @@ import java.util.List;
 
 /**
  * JS name: HubWake. Called by the hub page (js/wakebridge.js) as window.Capacitor.Plugins.HubWake.*
- * status / enable / disable / modelStatus / downloadModel / consumePending / setAssistants.
+ * status / enable / disable / modelStatus / downloadModel / consumePending / setAssistants / askBatteryExemption.
  */
 @CapacitorPlugin(
     name = "HubWake",
@@ -44,6 +48,12 @@ public class HubWakePlugin extends Plugin {
         if (Build.VERSION.SDK_INT < 33) return true;
         return ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS)
             == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** true when Android lets the app run in the background without battery limits (realme, Oppo and others stop it otherwise). */
+    private boolean batteryExempt() {
+        PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        return pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
     }
 
     private JSObject modelObject() {
@@ -68,6 +78,7 @@ public class HubWakePlugin extends Plugin {
         o.put("urgentVoice", WakeState.urgentVoice(c));
         o.put("micGranted", micGranted());
         o.put("notifGranted", notifGranted());
+        o.put("batteryExempt", batteryExempt());
         o.put("error", WakeState.lastError());
         o.put("notice", WakeState.notice());
         o.put("model", modelObject());
@@ -141,6 +152,34 @@ public class HubWakePlugin extends Plugin {
             WakeState.setEnabled(getContext(), false);
             call.reject("Android would not start the listening service. Keep the app open and try again.");
         }
+    }
+
+    /**
+     * Shows Android's own "Let this app run in the background?" question (one tap). If the phone has no such screen,
+     * opens the battery optimisation list instead. Resolves at once; status().batteryExempt shows the result later.
+     */
+    @PluginMethod
+    public void askBatteryExemption(PluginCall call) {
+        if (batteryExempt()) {
+            call.resolve(statusObject());
+            return;
+        }
+        Context c = getContext();
+        try {
+            Intent ask = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + c.getPackageName()));
+            ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(ask);
+        } catch (Exception first) {
+            try {
+                Intent list = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                list.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(list);
+            } catch (Exception second) {
+                call.reject("Open Settings, Apps, Laptop Hub, Battery and choose Unrestricted.");
+                return;
+            }
+        }
+        call.resolve(statusObject());
     }
 
     @PluginMethod
