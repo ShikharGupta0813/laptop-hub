@@ -323,6 +323,55 @@ def cmd_models(args) -> int:
     return models_mod.bench_cli(config, split(args.models), split(args.only), args.think, args.timeout)
 
 
+# `python -m hub all-on`: every feature switch that is off on a new install, turned on in one go.
+# Each one is something the hub prepares or shows; nothing here sends, submits or acts on its own without a tap.
+ALL_ON = (
+    "router_local_chat", "council_allow_claude", "autopilot_enabled", "wake_laptop_enabled", "opps_enabled",
+    "oppsources_enabled", "triage_ai", "devto_cadence_enabled", "devto_stats_enabled", "alerts_speak_on_laptop",
+    "alerts_ai", "asana_enabled", "dictation_enabled", "dictation_use_clipboard", "dictation_newline",
+    "dictation_assistant_commands", "presence_laptop_toasts", "tailor_ai", "answerbank_embeddings", "networking_ai",
+    "interviews_ai", "companyintel_ai", "replies_ai",
+)
+# Switches that let the AI act without asking, record other people, or send work mail to a cloud AI.
+# all-on leaves them alone unless they are named with --also.
+ASK_FIRST = (
+    "full_control", "computeruse_enabled", "computeruse_allow_unattended", "computeruse_keep_shots",
+    "formfill_enabled", "meetings_enabled", "meetings_keep_audio", "gmail_company_ai_allowed",
+)
+
+
+def cmd_all_on(args) -> int:
+    path = Path(args.config) if args.config else cfg.default_path()
+    try:
+        config = cfg.load(path)
+    except cfg.ConfigError as exc:
+        print(exc)
+        return 1
+    also = [x.strip() for x in (args.also or "").split(",") if x.strip()]
+    unknown = [x for x in also if x not in ASK_FIRST]
+    if unknown:
+        print(f"--also takes only: {', '.join(ASK_FIRST)} (not {', '.join(unknown)})")
+        return 1
+    changed = []
+    for key in (*ALL_ON, *also):
+        if hasattr(config, key) and getattr(config, key) is not True:
+            setattr(config, key, True)
+            changed.append(key)
+    if changed:
+        cfg.save(config, path)
+    for key in changed:
+        print(f"[on] {key}")
+    if not changed:
+        print("Nothing to change: every switch was already on.")
+    left = [k for k in ASK_FIRST if getattr(config, k, None) is not True]
+    if left:
+        print("Still off (they act without asking, record people or send work mail out): " + ", ".join(left))
+        print("Turn any of them on with: python -m hub all-on --also NAME[,NAME]")
+    if changed:
+        print("Restart the hub so it uses the new settings.")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m hub", description=__doc__)
     parser.add_argument("--config", help="path to hub.json (default ~/.laptop-hub/hub.json)")
@@ -358,6 +407,8 @@ def main(argv=None) -> int:
     sub.add_parser("serve", help="start the hub")
     sub.add_parser("token", help="make a new login token and log all phones out")
     sub.add_parser("doctor", help="check that everything the hub needs is in place")
+    allon = sub.add_parser("all-on", help="turn on every feature switch that is off by default (the risky ones only with --also)")
+    allon.add_argument("--also", metavar="NAMES", help="comma list of extra switches to turn on: " + ", ".join(ASK_FIRST))
     add = sub.add_parser("add-script", help="save a quick button: add-script NAME --label \"Label\" -- PROGRAM ARGS")
     add.add_argument("name", help="lowercase letters, digits, - and _ (for example warp_connect)")
     add.add_argument("--label", help="the text on the button")
@@ -373,7 +424,7 @@ def main(argv=None) -> int:
     return {"init": cmd_init, "serve": cmd_serve, "token": cmd_token, "doctor": cmd_doctor,
             "add-script": cmd_add_script, "setup": cmd_setup, "update": cmd_update,
             "install-updater": cmd_install_updater, "backup": cmd_backup, "watchdog": cmd_watchdog, "fix-deps": cmd_fix_deps, "voice": cmd_voice,
-            "models": cmd_models}[args.command](args)
+            "models": cmd_models, "all-on": cmd_all_on}[args.command](args)
 
 
 if __name__ == "__main__":
