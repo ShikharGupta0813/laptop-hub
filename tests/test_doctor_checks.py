@@ -99,6 +99,17 @@ class ChecksTest(unittest.TestCase):
 
 
 class CliTest(unittest.TestCase):
+    def test_serve_works_without_a_console(self):
+        """pythonw gives sys.stdout = None; uvicorn's log setup used to crash on it, so the scheduled task never started."""
+        import sys
+        import uvicorn
+        with mock.patch.object(sys, "stdout", None), mock.patch.object(sys, "stderr", None):
+            cli._ensure_std_streams()
+            streams = sys.stdout, sys.stderr
+            uvicorn.Config(lambda: None)
+        for s in streams:
+            s.close()
+
     def test_fix_deps_uses_interpreter_not_pip_exe(self):
         calls = []
         with mock.patch("subprocess.run", side_effect=lambda argv, **kw: calls.append(argv) or SimpleNamespace(returncode=0)):

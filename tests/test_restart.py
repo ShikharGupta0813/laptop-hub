@@ -10,9 +10,9 @@ from tests.helpers import make_config
 
 
 def _app():
-    config, _root = make_config()
+    config, root = make_config()
     deps = Deps(llm=FakeLLM(), claude=FakeLLM(), transcriber=FakeTranscriber(), assistant=FakeAssistant())
-    return create_app(config, deps)
+    return create_app(config, deps, audit_path=root / "audit.log")
 
 
 def _run(app):

@@ -23,7 +23,7 @@ from tests.helpers import TOKEN, make_config
 
 def app_client(config, *, config_path=None, audit=None, login=True):
     deps = Deps(llm=FakeLLM(), claude=FakeLLM(), transcriber=FakeTranscriber(), assistant=FakeAssistant())
-    app = create_app(config, deps, audit_path=audit, config_path=config_path)
+    app = create_app(config, deps, audit_path=audit or Path(config.data_dir) / "audit.log", config_path=config_path)
     client = TestClient(app, base_url="http://testserver", headers={"X-Hub": "1"})
     if login:
         assert client.post("/api/login", json={"token": TOKEN}).status_code == 200

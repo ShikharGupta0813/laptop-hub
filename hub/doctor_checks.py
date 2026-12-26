@@ -261,6 +261,7 @@ def check_wake(config=None) -> list[tuple]:
 
 
 WIZARD_CHECKS: list[tuple[str, str, Callable | None]] = [
+    ("auto-start", "check_autostart", None),
     ("watchdog", "check_watchdog", None),
     ("weekly backup", "check_backup", None),
     ("updater", "check_updater", None),

@@ -312,9 +312,9 @@ class TestOtherSteps(Base):
     def test_autostart_uses_argv_list_and_asks_powercfg(self):
         result = sw.step_autostart(self.wizard(Script(confirms=[True, True])))
         self.assertEqual(result.status, "ok")
-        self.assertEqual(self.sys.ran[1][0], "powershell.exe")
-        self.assertIn("Register-ScheduledTask", self.sys.ran[1][-1])
-        self.assertIn("-Force", self.sys.ran[1][-1])
+        register = next(r for r in self.sys.ran if r[0] == "powershell.exe")
+        self.assertIn("Register-ScheduledTask", register[-1])
+        self.assertIn("-Force", register[-1])
         self.assertEqual(self.sys.ran[-1], ["powercfg", "/change", "standby-timeout-ac", "0"])
 
 
