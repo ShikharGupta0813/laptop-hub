@@ -6,6 +6,7 @@ import json
 import shutil
 import tempfile
 import unittest
+from email.utils import format_datetime
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -311,7 +312,8 @@ class WebhookTests(Base):
 # ---- mail accounts ---------------------------------------------------------------------------------------------
 
 def mail_bytes(sender, subject, body):
-    return (f"From: {sender}\r\nTo: me@corp.example\r\nSubject: {subject}\r\nDate: Mon, 9 Nov 2026 10:00:00 +0000\r\n"
+    sent = format_datetime(dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1))    # recent() looks back 30 days at most
+    return (f"From: {sender}\r\nTo: me@corp.example\r\nSubject: {subject}\r\nDate: {sent}\r\n"
             f"Content-Type: text/plain; charset=utf-8\r\n\r\n{body}\r\n").encode()
 
 

@@ -356,7 +356,7 @@ class HealthRouteTest(unittest.TestCase):
     def test_health_is_open_and_tiny(self):
         config, root = make_config()
         client = TestClient(create_app(config, deps=Deps(llm=FakeLLM(), transcriber=FakeTranscriber(),
-                                                         assistant=FakeAssistant()), config_path=root / "hub.json"))
+                                                         assistant=FakeAssistant()), config_path=root / "hub.json", audit_path=root / "audit.log"))
         r = client.get("/api/health")
         self.assertEqual((r.status_code, r.json()), (200, {"ok": True}))
 
@@ -394,6 +394,13 @@ class WizardTest(Base):
         self.assertEqual(sw.check_backup(self.wizard(Script())).status, "ok")
         self.assertEqual(sw.check_watchdog(self.wizard(Script())).status, "ok")
         self.assertEqual(sw.parse_only("backup,watchdog"), ["backup", "watchdog"])
+
+    def test_disabled_task_is_reported(self):
+        xml = "<Task><Triggers><LogonTrigger><Enabled>{t}</Enabled></LogonTrigger></Triggers><Settings><Enabled>{s}</Enabled></Settings></Task>"
+        for trigger, setting, want in (("true", "false", "fail"), ("false", "true", "ok")):
+            self.sys.run = lambda argv, *a, **kw: (0, xml.format(t=trigger, s=setting) if "/XML" in argv else "")
+            for check in (sw.check_backup, sw.check_watchdog, sw.check_autostart):
+                self.assertEqual(check(self.wizard(Script())).status, want)
         self.assertEqual(sw.parse_only("guard"), ["watchdog"])
         self.assertIn("backup", sw.STEP_IDS)
         self.assertIn("watchdog", sw.STEP_IDS)

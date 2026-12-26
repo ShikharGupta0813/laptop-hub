@@ -1094,6 +1094,16 @@ class PlaywrightDriver(Driver):
             return None
 
     def html(self) -> str:
+        for _attempt in range(3):
+            try:
+                return self._read_html()
+            except Exception as exc:  # noqa: BLE001 - only a read that landed in the middle of a page change is tried again
+                if not re.search(r"navigat|context was destroyed", str(exc), re.I):
+                    raise
+                self._page.wait_for_timeout(400)
+        return self._read_html()
+
+    def _read_html(self) -> str:
         self._sc = None
         self._page.evaluate(STAMP_JS)
         html = self._page.content()
@@ -1127,7 +1137,23 @@ class PlaywrightDriver(Driver):
         self._loc("data-rl-idx", idx).set_input_files(path, timeout=8000)
 
     def click(self, idx: int) -> None:
-        self._loc("data-rl-btn", idx).click(timeout=5000)
+        loc, frame = self._loc("data-rl-btn", idx), self._sc
+        if frame is None:
+            loc.click(timeout=5000)
+            return
+        # settle() only watches the main page, so a form inside a frame (iCIMS) could be read while the frame was still changing page.
+        moved: list = []
+        def on_nav(fr): moved.append(fr) if fr == frame else None
+        self._page.on("framenavigated", on_nav)
+        try:
+            loc.click(timeout=5000)
+            for _ in range(20):                                 # up to 2 s; a click that stays on the page just uses it up
+                if moved:
+                    frame.wait_for_load_state("domcontentloaded", timeout=4000)
+                    break
+                self._page.wait_for_timeout(100)
+        finally:
+            self._page.remove_listener("framenavigated", on_nav)
 
     def settle(self) -> None:
         try:
@@ -1684,7 +1710,8 @@ class Formfill:
             self._capture(run, None, fill=True)
         except FormfillError:
             raise
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            log.warning("next step failed: %s: %s", type(exc).__name__, _clip((str(exc).splitlines() or [""])[0], 160))
             self._end("failed")
             raise FormfillError("The next step could not be read. The session was closed.", 502) from None
         return self.view(run)

@@ -92,7 +92,16 @@ def cmd_add_script(args) -> int:
     return 0
 
 
+def _ensure_std_streams() -> None:
+    """pythonw (the scheduled task) has no console: sys.stdout/stderr are None, and uvicorn's log setup crashes on None.isatty()."""
+    import os
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
+
+
 def cmd_serve(args) -> int:
+    _ensure_std_streams()
     import uvicorn
 
     from .server import create_app

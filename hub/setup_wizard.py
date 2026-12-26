@@ -1026,7 +1026,7 @@ def check_phone(w: Wizard) -> Result:
     config = w.load_config(False)
     if config is None or not config.ntfy_topic:
         return Result("warn", "no push topic yet")
-    return Result("ok", f"topic {config.ntfy_topic} on {config.ntfy_server}")
+    return Result("ok", f"a private topic is set on {config.ntfy_server}")
 
 
 def step_phone(w: Wizard) -> Result:
@@ -1093,10 +1093,23 @@ def _ps_quote(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
+def _task_disabled(w: Wizard, task_name: str) -> bool:
+    """A disabled task still 'exists' but never runs. The XML is read because the plain /Query text is translated by Windows."""
+    rc, out = w.system.run(["schtasks", "/Query", "/TN", task_name, "/XML"])
+    settings = re.search(r"<Settings>.*?</Settings>", out or "", re.S)
+    return rc == 0 and bool(settings and re.search(r"<Enabled>\s*false\s*</Enabled>", settings.group(0), re.I))
+
+
+def _disabled_result(task_name: str) -> Result:
+    return Result("fail", f"scheduled task {task_name} is Disabled, so it never runs. In PowerShell: Enable-ScheduledTask -TaskName {task_name}")
+
+
 def check_autostart(w: Wizard) -> Result:
     if w.system.platform != "win32":
         return Result("skip", "Windows only")
     rc, _ = w.system.run(["schtasks", "/Query", "/TN", TASK_NAME])
+    if rc == 0 and _task_disabled(w, TASK_NAME):
+        return _disabled_result(TASK_NAME)
     return Result("ok", f"scheduled task {TASK_NAME} exists") if rc == 0 else Result("warn", f"no scheduled task {TASK_NAME}")
 
 
@@ -1137,6 +1150,8 @@ def check_updater(w: Wizard) -> Result:
     if w.system.platform != "win32":
         return Result("skip", "Windows only")
     rc, _ = w.system.run(["schtasks", "/Query", "/TN", UPDATE_TASK_NAME])
+    if rc == 0 and _task_disabled(w, UPDATE_TASK_NAME):
+        return _disabled_result(UPDATE_TASK_NAME)
     config = w.load_config(False)
     has_button = bool(config and "update" in config.scripts)
     if rc == 0 and has_button:
@@ -1197,6 +1212,8 @@ def _check_task(w: Wizard, task_name: str, fix: str) -> Result:
     if w.system.platform != "win32":
         return Result("skip", "Windows only")
     rc, _ = w.system.run(["schtasks", "/Query", "/TN", task_name])
+    if rc == 0 and _task_disabled(w, task_name):
+        return _disabled_result(task_name)
     return Result("ok", f"scheduled task {task_name} exists") if rc == 0 else \
         Result("warn", f"no scheduled task {task_name} ({fix})")
 
