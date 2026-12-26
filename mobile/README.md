@@ -167,14 +167,17 @@ The app handles files natively (`android/.../HubWeb.java`). The page must **navi
 
 ## Hey Jarvis in the background
 
-An optional, **off by default** native feature: the phone keeps listening with the screen off and the app closed, and
+A native feature, **on by default**: the phone keeps listening with the screen off and the app closed, and
 opens the app in voice mode when you say "Hey" and the name of one of your assistants: Jarvis and Friday, or whatever you
 renamed or added in **Settings, Assistants** (plus the rest of the sentence, if you say one).
 
-**Turn it on:** open the app, **Settings**, the card **Always-on Hey Jarvis (background)**. Press **Download voice model**
-(one time, about 40 MB, from `alphacephei.com/vosk/models`, kept in the app's private storage), then switch it on and allow
-the microphone and notifications when Android asks. A notification "Listening for your wake word" with a **Stop**
-button stays up while it listens.
+**It sets itself up.** The first time you open the app (logged in), it downloads the voice model (one time, about 40 MB,
+from `alphacephei.com/vosk/models`, kept in the app's private storage) and switches listening on. Android asks once for the
+microphone and notifications, then once for "let the app run in the background" (battery): say yes to all three. A
+notification "Listening for your wake word" with a **Stop** button stays up while it listens. Every later open restarts
+listening if it was on but is not running (after a reboot, or when Android stopped it). If you switch it off (the switch in
+**Settings, Always-on Hey Jarvis (background)**, or **Stop** on the notification) it stays off until you switch it on
+again there. A refused permission is not asked again for a day; the battery question at most once a week.
 
 **Renamed or added assistants.** The phone does not read your hub by itself: the page inside the app does. When you open
 the app (and again on resume, at most every 15 minutes, or at once after you edit Assistants in the app) it reads
