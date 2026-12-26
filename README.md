@@ -155,6 +155,11 @@ Run the hub on Windows itself, not inside WSL: it then uses all your RAM, reache
    python -m hub doctor
    ```
 
+   **Want every feature on?** `python -m hub all-on` turns on every switch that is off on a new install (Autopilot drafts,
+   job finders, dictation, alerts, the AI helpers and more), then restart the hub. It leaves alone the few that act without
+   asking, record other people or send work mail to a cloud AI (Full Control, computer use, job form filling, meeting
+   recording, work mail to AI). Name those yourself: `python -m hub all-on --also formfill_enabled,meetings_enabled`.
+
 6. **Optional: a cloud AI, no API key needed.** Skip this to use only the local model. Otherwise: install Claude Code, run `claude` once and log in (the hub then offers **Claude (my login)**, which uses your Claude subscription quota, not API billing), run `agy` once and sign in (the hub then offers **Antigravity**, which uses your Google AI Pro login), and/or save a free Gemini key from aistudio.google.com/apikey:
    Best of both: choose **Claude + Gemini** (`default_provider: "duo"`, offered in the wizard when both are ready). Claude plans each non-trivial assistant request and checks the work after tools ran (a few short calls, capped by `duo_max_claude_per_hour`, default 20, and paused automatically on a usage limit); Gemini does all the work. Set `gemini_model` to your Gemini Pro model name if you have one.
 
